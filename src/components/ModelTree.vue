@@ -236,7 +236,7 @@ function selectItem(type: SelectionType, id: string) {
 </script>
 
 <template>
-  <div class="model-tree">
+  <div class="model-tree" tabindex="0" role="region" aria-label="Model tree">
     <template v-if="pkg">
       <div class="tree-group" data-testid="package-files">
         <div class="group-header">package {{ pkg.id }} — files ({{ pkg.files.length }})</div>
