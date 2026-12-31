@@ -30,7 +30,16 @@ await page.evaluate(`(() => {
   const btns = Array.from(document.querySelectorAll('button'))
   btns.find((b) => b.textContent.trim() === 'Code')?.click()
 })()`)
-await new Promise(r => setTimeout(r, 2500))
+// The Code tab mounts Monaco asynchronously (the dev hook lands when the
+// editor is created); poll for it instead of a fixed sleep.
+let editorReady = false
+for (let i = 0; i < 60; i++) {
+  editorReady = await page.evaluate(`!!window.__editor`)
+  if (editorReady) break
+  await new Promise(r => setTimeout(r, 500))
+}
+if (!editorReady) await fail('the Monaco editor hook never appeared')
+await new Promise(r => setTimeout(r, 800))
 
 const CANONICAL = `lml "1.0"
 require "primmel/1.0"
@@ -135,7 +144,15 @@ if (!state.editorSynced) await fail('the editor did not sync to the formatted te
 // 3. Profile-aware diagnostics: an unresolved reference marks an error.
 const BAD = CANONICAL.replace('ref:(Limits.measuring_range_max)', 'ref:(Limits.missing)')
 await page.evaluate(`(() => { window.__stores.model.loadText(${JSON.stringify(BAD)}) })()`)
-await new Promise(r => setTimeout(r, 1600))
+await new Promise(r => setTimeout(r, 400))
+// Monaco virtualises off-viewport lines: scroll the unresolved reference
+// (line 13) into view before reading the squiggle decorations from the DOM.
+await page.evaluate(`(() => {
+  const ed = window.__editor
+  ed.setPosition({ lineNumber: 13, column: 20 })
+  ed.revealLineInCenter(13)
+})()`)
+await new Promise(r => setTimeout(r, 1200))
 state = await page.evaluate(`(() => ({
   parseError: window.__stores.model.parseError,
   markers: document.querySelectorAll('.monaco-editor .squiggly-error').length,
