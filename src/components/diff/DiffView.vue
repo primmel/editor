@@ -27,7 +27,7 @@ const swapped = computed({
 function loadOther() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.prl,.txt';
+  input.accept = '.lml,.prl,.txt';
   input.onchange = () => {
     const file = input.files?.[0];
     if (!file) return;
@@ -168,7 +168,7 @@ function rowTitle(row: DiffRow): string {
     </div>
 
     <div v-else class="diff-empty">
-      <p>Load a second version (.prl) to compare against the working model.</p>
+      <p>Load a second version (.lml / .prl) to compare against the working model.</p>
       <p class="hint">The comparison is the kernel's model-diff: added / removed / changed / moved per element, facet-level before/after, plus the mapping diff.</p>
     </div>
   </div>

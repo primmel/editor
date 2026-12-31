@@ -24,7 +24,7 @@ const imported = ref(false);
 function pickFile() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.mmel,.prl,.txt';
+  input.accept = '.lml,.mmel,.prl,.txt';
   input.onchange = () => {
     const file = input.files?.[0];
     if (!file) return;
@@ -106,7 +106,7 @@ function doImport() {
             class="import-btn primary"
             data-testid="import-confirm"
             @click="doImport"
-          >{{ report.validationIssues.length ? `import anyway (${report.validationIssues.length} issues)` : 'import as Primmel (.prl)' }}</button>
+          >{{ report.validationIssues.length ? `import anyway (${report.validationIssues.length} issues)` : 'import as Primmel (.lml / .prl)' }}</button>
           <span v-if="imported" class="import-done" data-testid="import-done">imported ✓</span>
         </div>
       </template>

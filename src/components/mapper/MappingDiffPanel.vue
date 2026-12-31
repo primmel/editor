@@ -74,7 +74,7 @@ function runEditionDiff() {
 async function pick(which: 'old' | 'new') {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.prl,.mmel';
+  input.accept = '.lml,.prl,.mmel';
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;

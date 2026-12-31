@@ -1,12 +1,15 @@
 # Primmel Studio
 
-The premier editing tool for the Primmel modelling language (PRL v3) —
-the full port of the Paneron MMEL Editor/Viewer/Mapper lineage onto
-the Primmel v3 kernel: canvas drag/drop/connect, inspectors, data
+The premier editing tool for the Primmel modelling language — the
+full port of the Paneron MMEL Editor/Viewer/Mapper lineage onto the
+Primmel v3 kernel: canvas drag/drop/connect, inspectors, data
 modelling, subprocess pages, the reference⇄implementation mapper with
 the kernel's coverage calculus, multi-reference lenses, document
 mapping, automap, model-diff, simulation, comments, measurements,
-legacy import, and the honest save.
+legacy import, and the honest save. Canonical LML profile documents
+(`.lml`, the `primmel` namespace) are the interchange form; legacy
+`.prl` documents are edited with migration hints (see
+[docs/canonical-lml.md](docs/canonical-lml.md)).
 
 ## Run
 
@@ -19,8 +22,8 @@ npm run dev        # http://localhost:5173
 
 - **The user guide** — [`docs/`](docs/README.md): the audience manual
   (quickstart, the workspace, modelling, mapping, review & save,
-  importing legacy, authoring OIML, glossary) with 15 teaching
-  diagrams in `docs/diagrams/`.
+  importing legacy, authoring OIML, canonical LML, glossary) with 15
+  teaching diagrams in `docs/diagrams/`.
 - **The Primmel product site** — [primmel.github.io/docs/studio](https://primmel.github.io/docs/studio)
   for the language audience (publishers, implementers, auditors).
 - **The OIML SMART site** — [oimlsmart.github.io/docs/guides/primmel-studio](https://www.oimlsmart.org/docs/guides/primmel-studio/)
@@ -49,7 +52,7 @@ npm run build            # the production build
 import { mount } from '@primmel/editor';
 
 mount('#app', {
-  initialText,          // the .prl text to open (optional)
+  initialText,          // the .lml (canonical LML) or legacy .prl text to open (optional)
   brand: { name, sub, logoUrl },  // the consumer's wordmark (optional)
   readOnly: true,       // the viewer mode (optional)
 });
@@ -101,6 +104,7 @@ way. The kernel never names a program.
 | package check | `src/lib/check.ts`, `src/components/CheckPanel.vue` | `primmel check` against the saved package: counts honouring KNOWN, family groups + rule docs from the catalog |
 | layers | `src/lib/layers.ts`, `src/components/LayersPanel.vue` | the layer-overlay authoring view: the composition stack (who contributes what), the overlay terms against the upstream definitions they supersede, and the copy-up verb (pull an upstream term in as a local overlay — the save adopts it into the root) |
 | editions | `src/lib/edition.ts`, `src/components/EditionPanel.vue` | the edition diff against a picked base package (per-tier tallies, grouped rows, select-to-inspect) and the finalize flow: the comment-true save, the edition label prepended to the manifest's `editions` set, and the release-note draft as a browser download — never a package file, never an npm/git publish |
+| canonical LML | `src/lib/canonical-lml.ts`, `src/lib/monaco-lml.ts`, `src/lib/kernel-canonical.ts` | canonical LML profile language services (`primmel::` completion, profile-aware diagnostics, go-to/references, hover profile URI, canonical formatting preserving foreign profiles and comments, legacy `.prl` migration hints) — the kernel canonical LML API is pending `primmel/primmel-ts#324`–`#327` |
 
 ## The dev/e2e hook
 

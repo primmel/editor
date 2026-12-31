@@ -8,8 +8,17 @@ import { complianceSurface } from '../lib/compliance';
 import { primmelLanguageDefinition } from '../lib/monaco-language';
 import {
   completionContext, completionItemsFor,
-  markerFromParseError, markersFromIssues,
+  markerFromParseError, markersFromIssues, type MarkerData,
 } from '../lib/monaco-prl';
+import {
+  CANONICAL_LML_LANGUAGE_ID, canonicalLmlLanguageDefinition,
+} from '../lib/monaco-lml';
+import {
+  canonicalCompletions, canonicalLmlStatus, definitionAtOffset,
+  detectDocumentKind, documentDiagnostics, instanceAtOffset, isCanonicalLmlText,
+  legacyHintDiagnostics, parseCanonicalLml, profileUriAtOffset,
+  referencesForOffset, type LmlDiagnostic,
+} from '../lib/canonical-lml';
 
 const model = useModelStore();
 
@@ -20,9 +29,26 @@ const statusLine = computed(() => {
   void model.version;
   const m = model.standard;
   if (!m) return '';
+  if (model.canonicalLml) return canonicalLmlStatus(model.rawText);
   const s = complianceSurface(m);
   return `${m.processes.length} processes · ${s.rows.length} ${s.label} · ${m.pages.length} canvases`;
 });
+
+/** Canonical LML diagnostics → Monaco markers. */
+function markerFromDiagnostic(d: LmlDiagnostic): MarkerData {
+  return {
+    startLineNumber: d.span.line,
+    startColumn: d.span.column,
+    endLineNumber: d.span.endLine,
+    endColumn: Math.max(d.span.endColumn, d.span.column + 1),
+    message: d.hint ? `[${d.code}] ${d.message} (hint: ${d.hint})` : `[${d.code}] ${d.message}`,
+    severity: d.severity,
+  };
+}
+
+function languageForText(text: string): string {
+  return isCanonicalLmlText(text) ? CANONICAL_LML_LANGUAGE_ID : 'primmel';
+}
 const containerRef = ref<HTMLElement | null>(null);
 let editor: Monaco.editor.IStandaloneCodeEditor | null = null;
 let monacoInstance: typeof Monaco | null = null;
@@ -40,6 +66,8 @@ onMounted(async () => {
 
   monacoInstance.languages.register({ id: 'primmel' });
   monacoInstance.languages.setMonarchTokensProvider('primmel', primmelLanguageDefinition);
+  monacoInstance.languages.register({ id: CANONICAL_LML_LANGUAGE_ID });
+  monacoInstance.languages.setMonarchTokensProvider(CANONICAL_LML_LANGUAGE_ID, canonicalLmlLanguageDefinition);
 
   // Completion from the live AST (the model's own vocabulary).
   monacoInstance.languages.registerCompletionItemProvider('primmel', {
@@ -77,6 +105,107 @@ onMounted(async () => {
     },
   });
 
+  // Canonical LML completion: profile classes, profile attributes,
+  // references, namespace keys and top-level LML constructs.
+  monacoInstance.languages.registerCompletionItemProvider(CANONICAL_LML_LANGUAGE_ID, {
+    provideCompletionItems(textModel, position) {
+      const textBefore = textModel.getValueInRange({
+        startLineNumber: 1,
+        startColumn: 1,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column,
+      });
+      const items = canonicalCompletions(textBefore, textModel.getValue());
+      const word = textModel.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+      const kindMap = {
+        keyword: monacoInstance!.languages.CompletionItemKind.Keyword,
+        type: monacoInstance!.languages.CompletionItemKind.TypeParameter,
+        profile: monacoInstance!.languages.CompletionItemKind.Class,
+        attribute: monacoInstance!.languages.CompletionItemKind.Property,
+        id: monacoInstance!.languages.CompletionItemKind.Reference,
+        value: monacoInstance!.languages.CompletionItemKind.Value,
+      } as const;
+      return {
+        suggestions: items.map(item => ({
+          label: item.label,
+          kind: kindMap[item.kind],
+          detail: item.detail,
+          insertText: item.insertText ?? item.label,
+          range,
+        })),
+      };
+    },
+  });
+
+  // Canonical LML go-to-definition: ref:(Collection.id) → the instance.
+  monacoInstance.languages.registerDefinitionProvider(CANONICAL_LML_LANGUAGE_ID, {
+    provideDefinition(textModel, position) {
+      const full = textModel.getValue();
+      if (!isCanonicalLmlText(full)) return null;
+      const doc = parseCanonicalLml(full);
+      const offset = textModel.getOffsetAt(position);
+      const def = definitionAtOffset(doc, offset);
+      if (!def) return null;
+      return {
+        uri: textModel.uri,
+        range: {
+          startLineNumber: def.span.line,
+          startColumn: def.span.column,
+          endLineNumber: def.span.endLine,
+          endColumn: def.span.endColumn,
+        },
+      };
+    },
+  });
+
+  // Canonical LML find-references: every ref:(...) resolving to the instance.
+  monacoInstance.languages.registerReferenceProvider(CANONICAL_LML_LANGUAGE_ID, {
+    provideReferences(textModel, position) {
+      const full = textModel.getValue();
+      if (!isCanonicalLmlText(full)) return [];
+      const doc = parseCanonicalLml(full);
+      const offset = textModel.getOffsetAt(position);
+      return referencesForOffset(doc, offset).map(ref => ({
+        uri: textModel.uri,
+        range: {
+          startLineNumber: ref.span.line,
+          startColumn: ref.span.column,
+          endLineNumber: ref.span.endLine,
+          endColumn: ref.span.endColumn,
+        },
+      }));
+    },
+  });
+
+  // Canonical LML hover: the profile URI of the instance type.
+  monacoInstance.languages.registerHoverProvider(CANONICAL_LML_LANGUAGE_ID, {
+    provideHover(textModel, position) {
+      const full = textModel.getValue();
+      if (!isCanonicalLmlText(full)) return null;
+      const doc = parseCanonicalLml(full);
+      const offset = textModel.getOffsetAt(position);
+      const inst = instanceAtOffset(doc, offset);
+      const profile = profileUriAtOffset(doc, offset);
+      if (!inst || !profile) return null;
+      return {
+        range: new monacoInstance!.Range(
+          inst.span.line, inst.span.column, inst.span.endLine, inst.span.endColumn,
+        ),
+        contents: [
+          { value: `**${inst.typeName}**` },
+          { value: `profile URI: \`${profile.uri}${profile.className}\`` },
+          { value: `instance \`${inst.id}\`${inst.collection ? ` in \`${inst.collection}\`` : ''}` },
+        ],
+      };
+    },
+  });
+
   monacoInstance.editor.defineTheme('primmel-atelier', {
     base: 'vs-dark',
     inherit: true,
@@ -88,6 +217,9 @@ onMounted(async () => {
       { token: 'type', foreground: 'b85555' },
       { token: 'identifier', foreground: 'e9e0d2' },
       { token: 'tag', foreground: '8a7e5e' },
+      { token: 'type.profile', foreground: 'd49442' },
+      { token: 'type.foreign', foreground: 'b85555' },
+      { token: 'keyword.directive', foreground: '7a9e5e', fontStyle: 'bold' },
     ],
     colors: {
       'editor.background': '#1c1814',
@@ -110,7 +242,7 @@ onMounted(async () => {
 
   editor = monacoInstance.editor.create(containerRef.value, {
     value: model.rawText,
-    language: 'primmel',
+    language: languageForText(model.rawText),
     theme: 'primmel-atelier',
     // The viewer mounts the code VIEW: the text is read-only (the store
     // refuses setText too — one flag, two doors).
@@ -134,6 +266,7 @@ onMounted(async () => {
     if (value !== model.rawText) {
       model.setText(value);
     }
+    syncLanguage(value);
   });
 
   refreshMarkers();
@@ -147,10 +280,40 @@ onMounted(async () => {
 
 /** The markers: the parse error when broken, else the kernel's
  *  validation issues on the parsed model. */
+function syncLanguage(text: string) {
+  if (!editor || !monacoInstance) return;
+  const textModel = editor.getModel();
+  if (!textModel) return;
+  const target = languageForText(text);
+  if (textModel.getLanguageId() !== target) {
+    monacoInstance.editor.setModelLanguage(textModel, target);
+  }
+}
+
+function toMonacoSeverity(severity: MarkerData['severity']): number {
+  if (severity === 'error') return monacoInstance!.MarkerSeverity.Error;
+  if (severity === 'warning') return monacoInstance!.MarkerSeverity.Warning;
+  return monacoInstance!.MarkerSeverity.Info;
+}
+
 function refreshMarkers() {
   if (!editor || !monacoInstance) return;
   const textModel = editor.getModel();
   if (!textModel) return;
+  const text = textModel.getValue();
+
+  if (isCanonicalLmlText(text) || model.canonicalLml) {
+    const diags = documentDiagnostics(text);
+    monacoInstance.editor.setModelMarkers(
+      textModel,
+      'primmel',
+      diags.map(d => {
+        const m = markerFromDiagnostic(d);
+        return { ...m, severity: toMonacoSeverity(m.severity) };
+      }),
+    );
+    return;
+  }
 
   if (model.parseError) {
     const m = markerFromParseError(model.parseError);
@@ -160,18 +323,19 @@ function refreshMarkers() {
     return;
   }
   const issues = model.standard ? validate(model.standard) : [];
-  monacoInstance.editor.setModelMarkers(
-    textModel,
-    'primmel',
-    markersFromIssues(issues).map(m => ({
-      ...m,
-      severity: m.severity === 'error'
-        ? monacoInstance!.MarkerSeverity.Error
-        : m.severity === 'warning'
-          ? monacoInstance!.MarkerSeverity.Warning
-          : monacoInstance!.MarkerSeverity.Info,
-    })),
-  );
+  const kernelMarkers = markersFromIssues(issues).map(m => ({
+    ...m,
+    severity: toMonacoSeverity(m.severity),
+  }));
+  // Legacy .prl documents carry migration hints (info markers) pointing
+  // at the canonical LML profile form (primmel/editor#97).
+  const hintMarkers = detectDocumentKind(text) === 'legacy-prl'
+    ? legacyHintDiagnostics(text).map(d => {
+      const m = markerFromDiagnostic(d);
+      return { ...m, severity: toMonacoSeverity(m.severity) };
+    })
+    : [];
+  monacoInstance.editor.setModelMarkers(textModel, 'primmel', [...kernelMarkers, ...hintMarkers]);
 }
 
 watch(() => [model.parseError, model.version], refreshMarkers);
@@ -187,6 +351,10 @@ watch(() => model.rawText, (newText) => {
       editor.revealPositionInCenterIfOutsideViewport(position);
     }
   }
+  syncLanguage(newText);
+  refreshMarkers();
+  if (model.canonicalLml && fileName.value === 'model.prl') fileName.value = 'model.lml';
+  if (!model.canonicalLml && fileName.value === 'model.lml') fileName.value = 'model.prl';
 });
 
 onBeforeUnmount(() => {
@@ -209,8 +377,8 @@ async function openNative() {
     if (!window.showOpenFilePicker) throw new Error('unsupported');
     const [handle] = await window.showOpenFilePicker({
       types: [{
-        description: 'Primmel model',
-        accept: { 'text/plain': ['.prl', '.mmel', '.txt'] },
+        description: 'Primmel model (canonical LML .lml or legacy .prl)',
+        accept: { 'text/plain': ['.lml', '.prl', '.mmel', '.txt'] },
       }],
     });
     fileHandle = handle;
@@ -228,7 +396,7 @@ async function openNative() {
 function openFallback() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.prl,.mmel,.txt';
+  input.accept = '.lml,.prl,.mmel,.txt';
   input.onchange = () => {
     const file = input.files?.[0];
     if (!file) return;

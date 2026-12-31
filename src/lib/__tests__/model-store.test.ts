@@ -135,3 +135,69 @@ canvas Root {
     expect(canvas.childs.every(c => c.x === 0 && c.y === 0)).toBe(true);
   });
 });
+
+describe('editor#97 — canonical LML profile mode', () => {
+  const CANONICAL = `lml "1.0"
+require "primmel/1.0"
+
+namespace primmel {
+  uri "urn:primmel:vocab:"
+  prefix "primmel"
+}
+
+instances Requirements {
+  instance "req_a" primmel::Requirement {
+    id = "/req/a"
+    modality = "shall"
+  }
+}
+`;
+
+  it('accepts a canonical LML document with no kernel parse error (kernel parser pending)', () => {
+    const store = useModelStore();
+    const before = store.standard;
+    store.loadText(CANONICAL);
+    expect(store.canonicalLml).toBe(true);
+    expect(store.parseError).toBeNull();
+    expect(store.rawText).toBe(CANONICAL);
+    // The kernel canonical LML parser is pending primmel-ts#324: the
+    // legacy AST stays on the last parseable document.
+    expect(store.standard).toBe(before);
+  });
+
+  it('formats canonical LML and keeps serialize() on the canonical bytes', () => {
+    const store = useModelStore();
+    store.loadText(store.rawText);
+    const messy = CANONICAL.replace('modality = "shall"', 'modality   =   "shall"');
+    store.setText(messy);
+    expect(store.canonicalLml).toBe(true);
+    expect(store.parseError).toBeNull();
+    store.format();
+    expect(store.rawText).toContain('modality = "shall"');
+    expect(store.serialize()).toBe(store.rawText);
+  });
+
+  it('a foreign-profile block survives formatting byte-exact', () => {
+    const store = useModelStore();
+    store.loadText(store.rawText);
+    const mixed = `${CANONICAL}
+instances SelagraphDocuments {
+  instance "doc" selm::Document {
+    id = "doc"
+        title = "kept   verbatim"
+  }
+}
+`;
+    store.setText(mixed);
+    store.format();
+    expect(store.rawText).toContain('        title = "kept   verbatim"');
+  });
+
+  it('switching back to a legacy .prl document clears canonical mode', () => {
+    const store = useModelStore();
+    store.loadText(CANONICAL);
+    expect(store.canonicalLml).toBe(true);
+    store.loadText('root Root\n');
+    expect(store.canonicalLml).toBe(false);
+  });
+});
