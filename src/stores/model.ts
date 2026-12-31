@@ -5,6 +5,7 @@ import type { Command } from '../lib/commands';
 import type { PackageOpenResult } from '../lib/package';
 import { applyPlanToSession, type PackageSavePlan } from '../lib/package-save';
 import { autoLayoutUnpositioned } from '../lib/layout';
+import { detectDocumentKind, formatCanonicalLml, isCanonicalLmlText } from '../lib/canonical-lml';
 
 // ─────────────────────────────────────────────────────────────────────
 // The model store (TODO.editor/01) — the AST is the single source of
@@ -18,6 +19,13 @@ export const useModelStore = defineStore('model', () => {
   const standard = shallowRef<Standard | null>(null);
   const parseError = ref<string | null>(null);
   const version = ref(0);
+  /** True while the working text is a canonical LML profile document
+   *  (`.lml`). The kernel canonical LML parser is pending upstream
+   *  (primmel/primmel-ts#324–#327), so the AST stays on the last
+   *  parseable legacy document while the text, diagnostics, completion,
+   *  navigation and formatting run through the canonical LML language
+   *  service (`lib/canonical-lml.ts`). */
+  const canonicalLml = ref(false);
 
   const history = ref<Command[]>([]);
   const cursor = ref(0);
@@ -59,6 +67,24 @@ export const useModelStore = defineStore('model', () => {
   }
 
   function loadText(text: string) {
+    if (detectDocumentKind(text) === 'canonical-lml') {
+      // Canonical LML profile document: accept the text, clear the parse
+      // error and let the canonical LML language service validate it.
+      // The kernel canonical LML parser is pending upstream
+      // (primmel/primmel-ts#324–#327), so the legacy AST stays on the
+      // last parseable document.
+      canonicalLml.value = true;
+      parseError.value = null;
+      history.value = [];
+      cursor.value = 0;
+      savedCursor.value = 0;
+      rawText.value = text;
+      loadedText.value = text;
+      pkg.value = null;
+      version.value++;
+      return;
+    }
+    canonicalLml.value = false;
     try {
       standard.value = load(text, { strict: true });
       parseError.value = null;
@@ -69,7 +95,7 @@ export const useModelStore = defineStore('model', () => {
       loadedText.value = text;
       pkg.value = null;
       // The viewer's layout pass: unpositioned pages get an in-memory
-      // autoLayout so the canvas can draw them. Never persisted.
+      // autoLayout so the canvas can draw it. Never persisted.
       if (readOnly.value && standard.value) autoLayoutUnpositioned(standard.value);
       version.value++;
     } catch (e) {
@@ -121,6 +147,7 @@ export const useModelStore = defineStore('model', () => {
   }
 
   function serialize(): string {
+    if (canonicalLml.value) return rawText.value;
     return standard.value ? dump(standard.value) : rawText.value;
   }
 
@@ -151,6 +178,13 @@ export const useModelStore = defineStore('model', () => {
   function setText(text: string) {
     if (readOnly.value) return;
     rawText.value = text;
+    if (detectDocumentKind(text) === 'canonical-lml') {
+      canonicalLml.value = true;
+      parseError.value = null;
+      version.value++;
+      return;
+    }
+    canonicalLml.value = false;
     try {
       const m = load(text, { strict: true });
       standard.value = m;
@@ -176,7 +210,14 @@ export const useModelStore = defineStore('model', () => {
   }
 
   function format() {
-    if (readOnly.value || !standard.value) return;
+    if (readOnly.value) return;
+    if (canonicalLml.value || isCanonicalLmlText(rawText.value)) {
+      rawText.value = formatCanonicalLml(rawText.value);
+      canonicalLml.value = detectDocumentKind(rawText.value) === 'canonical-lml';
+      version.value++;
+      return;
+    }
+    if (!standard.value) return;
     rawText.value = dump(standard.value);
   }
 
@@ -188,7 +229,7 @@ export const useModelStore = defineStore('model', () => {
   loadText(rawText.value);
 
   return {
-    standard, model, parseError, version, rawText, loadedText,
+    standard, model, parseError, version, canonicalLml, rawText, loadedText,
     history, cursor, dirty, canUndo, canRedo,
     readOnly, setReadOnly,
     pkg, openPackage,

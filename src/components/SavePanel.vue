@@ -90,7 +90,8 @@ const validation = computed(() => {
 });
 
 function doDownload() {
-  const name = modelStore.pkg ? `${modelStore.pkg.id}.prl` : fileName.value;
+  const ext = modelStore.canonicalLml ? 'lml' : 'prl';
+  const name = modelStore.pkg ? `${modelStore.pkg.id}.${ext}` : fileName.value;
   downloadText(name, preview.value.text);
   modelStore.markSaved();
   saved.value = 'download';
@@ -184,7 +185,7 @@ const ssotNote = computed(() => {
           @click="doPackageWrite"
         >write {{ plan?.writes.length ?? 0 }} file{{ (plan?.writes.length ?? 0) === 1 ? '' : 's' }} to the package (.bak kept)</button>
         <button type="button" class="save-btn" data-testid="save-download" @click="doDownload">
-          download merged .prl
+          download merged {{ modelStore.canonicalLml ? '.lml' : '.prl' }}
         </button>
 
         <div v-if="writeError" class="save-error" data-testid="save-error">{{ writeError }}</div>
@@ -202,13 +203,13 @@ const ssotNote = computed(() => {
           <input v-model="fileName" class="save-input" data-testid="save-filename" />
         </label>
         <button type="button" class="save-btn" data-testid="save-download" @click="doDownload">
-          download .prl
+          download {{ modelStore.canonicalLml ? '.lml' : '.prl' }}
         </button>
 
         <template v-if="apiAvailable">
           <label class="save-field">
             <span>write path (project-relative)</span>
-            <input v-model="writePath" class="save-input" placeholder="primmel-packages/…/model.prl" data-testid="save-path" />
+            <input v-model="writePath" class="save-input" placeholder="primmel-packages/…/model.lml" data-testid="save-path" />
           </label>
           <button
             type="button"

@@ -31,15 +31,16 @@ export function serializeForSave(ast: Standard, originalText: string): SavePrevi
   return { text, diff };
 }
 
-/** The suggested file name from the model's namespace. */
-export function suggestedFileName(ast: Standard): string {
+/** The suggested file name from the model's namespace. Canonical LML
+ *  profile documents use `.lml`; legacy .prl keeps `.prl`. */
+export function suggestedFileName(ast: Standard, canonicalLml = false): string {
   const ns = ast.meta?.namespace?.trim();
   const slug = ns ? ns.replace(/[^A-Za-z0-9._-]+/g, '-') : 'model';
-  return `${slug}.prl`;
+  return `${slug}.${canonicalLml ? 'lml' : 'prl'}`;
 }
 
 /** The dev server's write API (vite middleware — POST { path, text };
- *  constrained to .prl/.mmel under the project root, .bak backup). */
+ *  constrained to .lml/.prl/.mmel under the project root, .bak backup). */
 export async function writeToFile(path: string, text: string): Promise<{ ok: boolean; backup: boolean }> {
   const res = await fetch('/api/save', {
     method: 'POST',

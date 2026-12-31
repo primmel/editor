@@ -87,7 +87,7 @@ const impBadges = computed(() => {
 function loadReference() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.prl,.txt';
+  input.accept = '.lml,.prl,.txt';
   input.onchange = () => {
     const file = input.files?.[0];
     if (!file) return;
@@ -436,7 +436,7 @@ const hoveredEdge = ref<string | null>(null);
         <p class="hint">The mapping lenses appear when the model carries a <code>map_profile</code>.</p>
       </template>
       <template v-else>
-        <p>Load a reference model (.prl) or a document (.xml) to start mapping.</p>
+        <p>Load a reference model (.lml / .prl) or a document (.xml) to start mapping.</p>
         <p class="hint">The reference is the standard being adopted; the implementation is the working model. Pairs land in the implementation's <code>map_profile</code>.</p>
       </template>
     </div>

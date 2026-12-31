@@ -26,6 +26,7 @@ for leg in \
   diff-smoke \
   simulation-smoke \
   monaco-smoke \
+  canonical-lml-smoke \
   new-model-smoke \
   data-section-smoke \
   comments-smoke \

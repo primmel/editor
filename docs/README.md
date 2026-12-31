@@ -44,6 +44,7 @@ Three laws explain everything you will see:
 - [review-and-save.md](review-and-save.md) — diff, save, dirty discipline, comments, validation.
 - [importing-legacy.md](importing-legacy.md) — the MMEL import.
 - [authoring-oiml.md](authoring-oiml.md) — the Recommendation author's guide.
+- [canonical-lml.md](canonical-lml.md) — canonical LML profile documents, the `primmel:` language services, foreign-profile preservation and `.prl` migration hints.
 - [glossary.md](glossary.md) — the terms.
 
 ## Prove it yourself
